@@ -365,6 +365,28 @@ entries:
     version: 0.0.1
   norish:
   - apiVersion: v2
+    appVersion: v0.28.0-beta
+    created: "2026-12-31T16:38:48.144045417Z"
+    description: Norish helm chart for Kubernetes - A recipe management and meal planning
+      application
+    digest: a5768df062fb7c6d8c02aed3120422378964a4114e572efd1501e4e12456ff8b
+    home: https://github.com/rtomik/helm-charts
+    keywords:
+    - recipe
+    - meal-planning
+    - food
+    - norish
+    maintainers:
+    - email: no@m.com
+      name: Richard Tomik
+    name: norish
+    sources:
+    - https://github.com/norish-recipes/norish
+    type: application
+    urls:
+    - https://github.com/rtomik/helm-charts/releases/download/norish-0.0.7/norish-0.0.7.tgz
+    version: 0.0.7
+  - apiVersion: v2
     appVersion: v0.20.0-beta
     created: "2026-08-20T13:32:16.275542395Z"
     description: Norish helm chart for Kubernetes - A recipe management and meal planning
@@ -714,4 +736,4 @@ entries:
     urls:
     - https://github.com/rtomik/helm-charts/releases/download/tandoor-0.0.1/tandoor-0.0.1.tgz
     version: 0.0.1
-generated: "2026-09-15T10:14:44.504979115Z"
+generated: "2026-12-31T16:38:48.14408798Z"
