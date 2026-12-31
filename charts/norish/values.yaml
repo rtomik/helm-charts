@@ -5,7 +5,7 @@ fullnameOverride: ""
 ## Image settings
 image:
   repository: norishapp/norish
-  tag: "v0.20.0-beta"
+  tag: "v0.28.0-beta"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -96,7 +96,7 @@ probes:
     timeoutSeconds: 5
     failureThreshold: 30
     successThreshold: 1
-    path: /api/v1/health
+    path: /api/v1/health/live
   liveness:
     enabled: true
     initialDelaySeconds: 30
@@ -104,12 +104,8 @@ probes:
     timeoutSeconds: 5
     failureThreshold: 6
     successThreshold: 1
-    # Deliberately NOT /api/v1/health: since v0.18.1 that endpoint returns 503 when the
-    # database is unreachable, so a transient DB outage would restart the pod. The app
-    # root confirms the process is alive without coupling liveness to the database.
-    # Readiness still uses the health endpoint, which is what pulls the pod out of the
-    # Service during a DB outage.
-    path: /
+    # Does not check the database, so a DB outage does not restart the pod.
+    path: /api/v1/health/live
   readiness:
     enabled: true
     initialDelaySeconds: 5
@@ -117,7 +113,7 @@ probes:
     timeoutSeconds: 3
     failureThreshold: 3
     successThreshold: 1
-    path: /api/v1/health
+    path: /api/v1/health/ready
 
 ## Application configuration
 config:
@@ -158,11 +154,6 @@ config:
   # Enable/disable password authentication
   # Defaults to false if OIDC or OAuth is configured, true otherwise
   passwordAuthEnabled: ""
-
-  # Allow new users to register themselves (ENABLE_REGISTRATION)
-  # Leave empty to use the application default (false).
-  # The first account created always becomes the server owner/admin.
-  enableRegistration: ""
 
   # Uploads directory inside the container (UPLOADS_DIR)
   # Also used as the mount path for the uploads volume
@@ -264,31 +255,34 @@ redis:
   urlKey: "redis-url"         # Key in existingSecret containing the full Redis URL
   passwordKey: "password"     # Key in existingSecret for password (for compatibility)
 
-## Chrome Headless configuration (REQUIRED)
-## Required for improved recipe parsing and scraping
-chrome:
+## Obscura headless browser sidecar
+## Renders JavaScript-heavy pages for recipe URL imports. Replaces Chrome since v0.21.0.
+## It listens on the pod's loopback interface only, so it needs no OBSCURA_CDP_TOKEN.
+## To use an external Obscura instead, set enabled: false and pass OBSCURA_ENDPOINT and
+## OBSCURA_CDP_TOKEN through config.extraEnv.
+obscura:
   enabled: true
   image:
-    repository: zenika/alpine-chrome
-    tag: "latest"
+    repository: norishapp/obscura
+    tag: "0.2.7-norish.1"
     pullPolicy: IfNotPresent
 
-  # Chrome port for remote debugging
+  # CDP port on localhost inside the pod.
+  # The app stores the endpoint in its database on first start: after changing the port,
+  # also update it under Settings → Admin → Page renderers.
   port: 9222
 
-  # Chrome security context - requires specific capabilities
   securityContext:
-    runAsNonRoot: false
-    runAsUser: 0
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
     capabilities:
-      add:
-        - SYS_ADMIN
+      drop:
+        - ALL
 
-  # Chrome resource limits
   resources: {}
     # limits:
     #   cpu: 500m
     #   memory: 512Mi
     # requests:
     #   cpu: 100m
-    #   memory: 256Mi
+    #   memory: 128Mi

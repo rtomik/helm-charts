@@ -4,7 +4,7 @@ A Helm chart for deploying [Norish](https://github.com/norish-recipes/norish), a
 
 ## Introduction
 
-This chart deploys Norish on a Kubernetes cluster. Norish requires an external PostgreSQL database, a Redis server, and includes a Chrome headless sidecar for recipe parsing. It supports multiple authentication methods including password auth, OIDC, GitHub OAuth, and Google OAuth.
+This chart deploys Norish on a Kubernetes cluster. Norish requires an external PostgreSQL database, a Redis server, and includes an [Obscura](https://github.com/h4ckf0r0day/obscura) headless browser sidecar for recipe parsing. It supports multiple authentication methods including password auth, OIDC, GitHub OAuth, and Google OAuth.
 
 Source code: https://github.com/rtomik/helm-charts/tree/main/charts/norish
 
@@ -113,7 +113,7 @@ config:
 ```
 
 Set the redirect URI in your provider to:
-`https://norish.example.com/api/auth/oauth2/callback/oidc`
+`https://norish.example.com/api/auth/callback/oidc`
 
 Optionally map OIDC group claims to the admin role and to households:
 
@@ -204,7 +204,7 @@ prune resources will not stop you — set `existingSecret` before the first sync
 | Name | Description | Default |
 |------|-------------|---------|
 | `image.repository` | Norish image repository | `norishapp/norish` |
-| `image.tag` | Image tag | `v0.20.0-beta` |
+| `image.tag` | Image tag | `v0.28.0-beta` |
 | `image.pullPolicy` | Image pull policy | `IfNotPresent` |
 | `imagePullSecrets` | Image pull secrets | `[]` |
 
@@ -287,7 +287,6 @@ prune resources will not stop you — set `existingSecret` before the first sync
 | `config.logLevel` | Log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`) | `""` |
 | `config.trustedOrigins` | Additional trusted origins (comma-separated) | `""` |
 | `config.passwordAuthEnabled` | Enable/disable password auth | `""` |
-| `config.enableRegistration` | Allow self-registration of new users | `""` |
 | `config.uploadsDir` | Uploads directory / volume mount path (`UPLOADS_DIR`) | `/app/uploads` |
 | `config.parserApiTimeoutMs` | Recipe parser API timeout in ms | `""` |
 | `config.defaultLocale` | Instance default locale | `""` |
@@ -345,17 +344,17 @@ Generate with: `openssl rand -base64 32`
 | `config.auth.google.clientIdKey` | Key for client ID in secret | `google-client-id` |
 | `config.auth.google.clientSecretKey` | Key for client secret in secret | `google-client-secret` |
 
-### Chrome Headless Parameters
+### Obscura Parameters
 
 | Name | Description | Default |
 |------|-------------|---------|
-| `chrome.enabled` | Enable Chrome sidecar | `true` |
-| `chrome.image.repository` | Chrome image repository | `zenika/alpine-chrome` |
-| `chrome.image.tag` | Chrome image tag | `latest` |
-| `chrome.image.pullPolicy` | Image pull policy | `IfNotPresent` |
-| `chrome.port` | Chrome debugging port | `9222` |
-| `chrome.securityContext` | Chrome security context (requires root + SYS_ADMIN) | See values.yaml |
-| `chrome.resources` | Chrome resource limits | `{}` |
+| `obscura.enabled` | Enable the Obscura browser sidecar | `true` |
+| `obscura.image.repository` | Obscura image repository | `norishapp/obscura` |
+| `obscura.image.tag` | Obscura image tag | `0.2.7-norish.1` |
+| `obscura.image.pullPolicy` | Image pull policy | `IfNotPresent` |
+| `obscura.port` | CDP port, on the pod's loopback interface only | `9222` |
+| `obscura.securityContext` | Obscura security context | See values.yaml |
+| `obscura.resources` | Obscura resource limits | `{}` |
 
 ### Resource Parameters
 
@@ -368,20 +367,55 @@ Generate with: `openssl rand -base64 32`
 | Name | Description | Default |
 |------|-------------|---------|
 | `probes.startup.enabled` | Enable startup probe | `true` |
-| `probes.startup.path` | Startup probe path | `/api/v1/health` |
+| `probes.startup.path` | Startup probe path | `/api/v1/health/live` |
 | `probes.startup.initialDelaySeconds` | Startup initial delay | `10` |
 | `probes.startup.periodSeconds` | Startup period | `10` |
 | `probes.startup.failureThreshold` | Startup failure threshold | `30` |
 | `probes.liveness.enabled` | Enable liveness probe | `true` |
-| `probes.liveness.path` | Liveness probe path (see [Upgrading](#upgrading) for why this is not the health endpoint) | `/` |
+| `probes.liveness.path` | Liveness probe path (does not check the database) | `/api/v1/health/live` |
 | `probes.liveness.initialDelaySeconds` | Liveness initial delay | `30` |
 | `probes.liveness.periodSeconds` | Liveness period | `10` |
 | `probes.readiness.enabled` | Enable readiness probe | `true` |
-| `probes.readiness.path` | Readiness probe path | `/api/v1/health` |
+| `probes.readiness.path` | Readiness probe path | `/api/v1/health/ready` |
 | `probes.readiness.initialDelaySeconds` | Readiness initial delay | `5` |
 | `probes.readiness.periodSeconds` | Readiness period | `5` |
 
 ## Upgrading
+
+### From chart 0.0.6 to chart 0.0.7 (app v0.28.0-beta)
+
+⚠️ **Back up your database and your uploads volume before upgrading.** Migrations run
+automatically at boot, and v0.25.0 links existing ingredients to a new catalogue.
+
+**Action required, if it applies to you:**
+
+- **OIDC:** change the redirect URI in your identity provider from
+  `/api/auth/oauth2/callback/oidc` to `/api/auth/callback/oidc`. GitHub and Google are
+  unchanged.
+- **`chrome.*` values are gone, replaced by `obscura.*`.** Norish dropped Chrome in
+  v0.21.0. Old `chrome.*` overrides are ignored, including `chrome.enabled: false`. The new
+  sidecar needs neither root nor `SYS_ADMIN`.
+- **`config.enableRegistration` is gone.** Norish no longer reads `ENABLE_REGISTRATION`;
+  use **Settings → Admin → General**.
+- **Pinned probe paths:** use `/api/v1/health/live` for startup and liveness, and
+  `/api/v1/health/ready` for readiness. `/api/v1/health` still works but is deprecated.
+- **Site tokens:** re-add tokens saved under a bare name (`instagram`) with the full
+  domain (`instagram.com`) in **Settings → User**.
+- **`helm upgrade --reuse-values`** fails because the new `obscura` defaults are missing;
+  use `--reset-then-reuse-values`.
+
+**Good to know:**
+
+- Page renderer settings are copied from the environment into the database on first start.
+  Afterwards, change them in **Settings → Admin → Page renderers**.
+- Password accounts can no longer start signing in through SSO with the same email. Link
+  the provider under **Settings → User → Sign-in methods**.
+- Display preferences are reset once.
+- Existing Redis servers keep working; Valkey is optional.
+- Behind more than one proxy, set `TRUSTED_PROXIES` through `config.extraEnv` so visitors
+  do not share one sign-in rate limit.
+
+See the [upstream release notes](https://docs.norish.dev/release-notes/0.28.0-beta) for features.
 
 ### From v0.13.x to v0.14.x
 
@@ -395,9 +429,6 @@ No configuration changes required. Redis, PostgreSQL, and Chrome headless are al
 
 ⚠️ **Back up your database and your uploads volume before upgrading.**
 
-**Which app version were you on?** Chart 0.0.5 declared `appVersion: v0.15.4-beta` but
-shipped `image.tag: v0.16.2-beta` in values.yaml, and the tag always wins. So unless you
-pinned `image.tag` yourself, you were already running **v0.16.2-beta** and the two
 v0.16.x data-loss items below have already happened to you — skip them. Chart 0.0.6 fixes
 that mismatch: both `appVersion` and `image.tag` are now `v0.20.0-beta`.
 
@@ -483,9 +514,9 @@ Compose example.
 - **Master Key Not Set**: Generate with `openssl rand -base64 32`
 - **Login Failures**: Password auth is enabled by default when no OAuth/OIDC is configured. Verify callback URLs match your ingress hostname.
 - **Database Connection Failed**: Verify host, credentials, and that the database exists.
-- **Chrome Headless Issues**: Chrome requires `SYS_ADMIN` capability and 256Mi-512Mi memory. Check logs with `kubectl logs -l app.kubernetes.io/name=norish -c chrome-headless`
-- **Recipe Parsing Failures**: Ensure Chrome is running. `CHROME_WS_ENDPOINT` is automatically configured by the chart. Raise `config.parserApiTimeoutMs` if imports time out.
-- **Pod Never Becomes Ready After Upgrade**: On v0.18.0+ the health endpoint is `/api/v1/health`. Probes still pointing at the old endpoint will fail. Check with `kubectl exec deploy/norish -c norish -- wget -qO- http://127.0.0.1:3000/api/v1/health` (use `127.0.0.1`, not `localhost` — that resolves to `::1` in the container and is refused). A healthy response reports `status`, `db.status`, the app version and the `recipe-scrapers` version.
+- **Obscura Issues**: Check logs with `kubectl logs -l app.kubernetes.io/name=norish -c obscura`, and that the endpoint under **Settings → Admin → Page renderers** is `ws://127.0.0.1:9222`.
+- **Recipe Parsing Failures**: Ensure the `obscura` container is running. `OBSCURA_ENDPOINT` is automatically configured by the chart. Raise `config.parserApiTimeoutMs` if imports time out.
+- **Pod Never Becomes Ready After Upgrade**: The readiness endpoint is `/api/v1/health/ready`; it returns 503 while a dependency such as PostgreSQL is unreachable. Check with `kubectl exec deploy/norish -c norish -- wget -qO- http://127.0.0.1:3000/api/v1/health/ready` (use `127.0.0.1`, not `localhost` — that resolves to `::1` in the container and is refused). A healthy response reports `status`, `db.status`, `valkey.status` and the app version.
 - **CrashLoopBackOff With "Migration failed" / "Server startup failed"**: The app runs migrations at boot and exits if PostgreSQL is unreachable. Verify `database.host`, credentials and that the database exists; the pod recovers on its own once the database is reachable.
 
 ```bash

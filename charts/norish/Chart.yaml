@@ -2,8 +2,8 @@ apiVersion: v2
 name: norish
 description: Norish helm chart for Kubernetes - A recipe management and meal planning application
 type: application
-version: 0.0.6
-appVersion: "v0.20.0-beta"
+version: 0.0.7
+appVersion: "v0.28.0-beta"
 maintainers:
   - name: Richard Tomik
     email: no@m.com

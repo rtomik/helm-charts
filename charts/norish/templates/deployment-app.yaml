@@ -80,9 +80,9 @@ spec:
           env:
             - name: AUTH_URL
               value: {{ .Values.config.authUrl | quote }}
-            {{- if .Values.chrome.enabled }}
-            - name: CHROME_WS_ENDPOINT
-              value: "ws://localhost:{{ .Values.chrome.port }}"
+            {{- if .Values.obscura.enabled }}
+            - name: OBSCURA_ENDPOINT
+              value: "ws://127.0.0.1:{{ .Values.obscura.port }}"
             {{- end }}
             {{- if .Values.config.logLevel }}
             - name: NEXT_PUBLIC_LOG_LEVEL
@@ -95,10 +95,6 @@ spec:
             {{- if .Values.config.passwordAuthEnabled }}
             - name: PASSWORD_AUTH_ENABLED
               value: {{ .Values.config.passwordAuthEnabled | quote }}
-            {{- end }}
-            {{- if .Values.config.enableRegistration }}
-            - name: ENABLE_REGISTRATION
-              value: {{ .Values.config.enableRegistration | quote }}
             {{- end }}
             - name: UPLOADS_DIR
               value: {{ .Values.config.uploadsDir | quote }}
@@ -272,28 +268,22 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-        {{- if .Values.chrome.enabled }}
-        - name: chrome-headless
-          image: "{{ .Values.chrome.image.repository }}:{{ .Values.chrome.image.tag }}"
-          imagePullPolicy: {{ .Values.chrome.image.pullPolicy }}
+        {{- if .Values.obscura.enabled }}
+        - name: obscura
+          image: "{{ .Values.obscura.image.repository }}:{{ .Values.obscura.image.tag }}"
+          imagePullPolicy: {{ .Values.obscura.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.chrome.securityContext | nindent 12 }}
-          ports:
-            - name: chrome
-              containerPort: {{ .Values.chrome.port }}
-              protocol: TCP
+            {{- toYaml .Values.obscura.securityContext | nindent 12 }}
+          # Overrides the image entrypoint, which binds 0.0.0.0 and then requires a token.
+          # Without --host it listens on loopback only.
           command:
-            - chromium-browser
-          args:
-            - "--no-sandbox"
-            - "--disable-gpu"
-            - "--disable-dev-shm-usage"
-            - "--disable-features=dbus"
-            - "--remote-debugging-address=0.0.0.0"
-            - "--remote-debugging-port={{ .Values.chrome.port }}"
-            - "--headless"
+            - /obscura
+            - serve
+            - "--port"
+            - "{{ .Values.obscura.port }}"
+            - "--stealth"
           resources:
-            {{- toYaml .Values.chrome.resources | nindent 12 }}
+            {{- toYaml .Values.obscura.resources | nindent 12 }}
         {{- end }}
       volumes:
         {{- if .Values.persistence.enabled }}
